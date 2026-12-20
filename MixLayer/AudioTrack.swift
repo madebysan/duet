@@ -10,6 +10,7 @@ struct AudioTrack: Identifiable, Equatable {
     }
 
     let id: String
+    let playbackKey: String
     let url: URL
     let title: String
     let artist: String?
@@ -152,6 +153,7 @@ struct AudioTrack: Identifiable, Equatable {
         self.accentColor = accentColor
         self.source = source
         self.soundID = soundID
+        self.playbackKey = soundID ?? PlaybackFile.key(url)
         self.id = soundID.map { "sound-\($0)" } ?? "\(source.rawValue)-\(url.absoluteString)"
     }
 

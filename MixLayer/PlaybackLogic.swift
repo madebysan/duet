@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Order of the discs for lock-screen next/previous. Every disc loops on its own, so there is
 /// no play-all or shuffle; next/previous just walks the carousel and wraps at the ends.
@@ -91,5 +92,33 @@ enum ResumePosition {
         guard let saved, saved.isFinite, saved >= minimum else { return 0 }
         guard duration > 0 else { return saved }
         return saved < duration - tailMargin ? saved : 0
+    }
+}
+
+/// App container paths change on update. Keep that part out of the identity,
+/// and do not store external folder names in preferences.
+enum PlaybackFile {
+    static func key(_ url: URL, documents: URL = .documentsDirectory) -> String {
+        let path = url.standardizedFileURL.path
+        let root = documents.standardizedFileURL.path + "/"
+        let identity = path.hasPrefix(root) ? "documents/" + path.dropFirst(root.count) : "external" + path
+        return "v2/" + Data(SHA256.hash(data: Data(identity.utf8))).base64EncodedString()
+    }
+
+    /// Legacy keys are bare filenames. Never guess which of two copies was playing.
+    static func migrate(_ urls: [URL], positions: inout [String: Double], selection: inout String?) {
+        let byName = Dictionary(grouping: urls, by: \.lastPathComponent)
+        for (name, matches) in byName {
+            let saved = positions.removeValue(forKey: name)
+            let selected = selection == "file:" + name
+            guard saved != nil || selected else { continue }
+            guard matches.count == 1, let url = matches.first else {
+                if selected { selection = nil }
+                continue
+            }
+            let id = key(url)
+            if let saved, positions[id] == nil { positions[id] = saved }
+            if selected { selection = "file:" + id }
+        }
     }
 }

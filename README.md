@@ -44,7 +44,7 @@ The nature and café discs are CC0 field recordings from [Freesound](https://fre
 
 ## Privacy
 
-No accounts, no analytics, no network calls. Picked files stay where they are; Duet keeps a bookmark to each one, a small metadata cache, the volume and the resume positions on the device. The full policy is at [santiagoalonso.com/duet/privacy](https://santiagoalonso.com/duet/privacy).
+No accounts, no analytics, no network calls. Picked files stay where they are; Duet keeps a bookmark to each one, a small metadata cache, the volume and the resume positions on the device. Files with matching names in different folders have independent playback positions. On upgrade, an old position is restored only if its filename identifies one file. The full policy is at [santiagoalonso.com/duet/privacy](https://santiagoalonso.com/duet/privacy).
 
 ## Limits
 
@@ -54,7 +54,9 @@ One disc plays at a time; there is no layering of two sounds. Portrait iPhone on
 
 Duet is free on the [App Store](https://apps.apple.com/us/app/id6824279474). Version 1.0 came out on November 4, 2026. Support is at [santiagoalonso.com/duet/support](https://santiagoalonso.com/duet/support).
 
-To build it yourself you need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run `xcodegen generate`, open `MixLayer.xcodeproj`, and run the MixLayer scheme on a simulator or your iPhone. The source files, device install command, tests, scripts and release lanes are in [docs/how-it-works.md](docs/how-it-works.md).
+For a first run, open the included `MixLayer.xcodeproj` in Xcode 27, select the MixLayer scheme and choose an iPhone simulator. Press Run. The simulator doesn't need a developer team.
+
+For your own iPhone, follow the [device signing steps](docs/how-it-works.md#on-your-iphone) before generating the project. The checked-in team and app identifiers belong to the original release.
 
 ---
 

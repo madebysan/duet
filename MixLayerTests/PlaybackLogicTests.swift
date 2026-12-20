@@ -2,6 +2,39 @@ import XCTest
 @testable import MixLayer
 
 final class PlaybackLogicTests: XCTestCase {
+    func testSameNameInDifferentFoldersResumesIndependently() {
+        let a = PlaybackFile.key(URL(fileURLWithPath: "/first/song.mp3"))
+        let b = PlaybackFile.key(URL(fileURLWithPath: "/second/song.mp3"))
+        var positions = [a: 27.0]
+        positions[b] = 76
+        XCTAssertEqual(ResumePosition.start(saved: positions[a], duration: 240), 27)
+        XCTAssertEqual(ResumePosition.start(saved: positions[b], duration: 240), 76)
+        positions[a] = nil
+        XCTAssertEqual(positions[b], 76)
+    }
+
+    func testLegacyPositionAndSelectionOnlyMigrateForUniqueFiles() {
+        let first = URL(fileURLWithPath: "/first/song.mp3")
+        let second = URL(fileURLWithPath: "/second/song.mp3")
+        let other = URL(fileURLWithPath: "/first/other.mp3")
+        var positions = ["song.mp3": 35.0, "other.mp3": 12]
+        var selection: String? = "file:song.mp3"
+        PlaybackFile.migrate([first, second, other], positions: &positions, selection: &selection)
+        XCTAssertNil(selection)
+        XCTAssertEqual(positions, [PlaybackFile.key(other): 12])
+        selection = "file:other.mp3"
+        PlaybackFile.migrate([first, other], positions: &positions, selection: &selection)
+        XCTAssertEqual(selection, "file:" + PlaybackFile.key(other))
+        XCTAssertNil(positions[PlaybackFile.key(first)])
+    }
+
+    func testDocumentsKeySurvivesContainerChange() {
+        let old = URL(fileURLWithPath: "/old/Documents")
+        let new = URL(fileURLWithPath: "/new/Documents")
+        XCTAssertEqual(PlaybackFile.key(old.appendingPathComponent("song.mp3"), documents: old),
+                       PlaybackFile.key(new.appendingPathComponent("song.mp3"), documents: new))
+    }
+
     // MARK: Volume stepping
 
     func testVolumeStepsByOneUpToTenThenByFive() {

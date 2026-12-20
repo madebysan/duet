@@ -25,20 +25,23 @@ The Xcode project, target and bundle id still say MixLayer, Duet's first name. E
 
 ## Build and test
 
-Requirements: Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). To build for a connected iPhone:
+### Simulator first
+
+Open the included `MixLayer.xcodeproj` in Xcode 27, choose the MixLayer scheme and select an installed iPhone simulator. Use Run for the player or Test for the playback, disc colour and FLAC tests. No project regeneration or Apple Developer account is required. For the command line, substitute an installed simulator name if needed.
 
 ```bash
-xcodegen generate
-xcodebuild -project MixLayer.xcodeproj -scheme MixLayer -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData -allowProvisioningUpdates build
+xcodebuild -project MixLayer.xcodeproj -scheme MixLayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath build/DerivedData-sim test
 ```
 
-Then install with `xcrun devicectl device install app --device <your device id> build/DerivedData/Build/Products/Debug-iphoneos/MixLayer.app`. `xcrun devicectl list devices` prints the id. If the build picks up stale caches, remove `build/DerivedData` and build again.
+### On your iPhone
 
-Unit tests cover the pure playback logic, disc glow colours and the FLAC tag reader. They run on a simulator:
+Use Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Make signing changes in your local `project.yml` before generating. Changes made only inside Xcode can disappear the next time you generate the project.
 
-```bash
-xcodebuild -project MixLayer.xcodeproj -scheme MixLayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/DerivedData-sim test
-```
+1. Sign in to Xcode and choose your own development team. Set `settings.base.DEVELOPMENT_TEAM` to its team ID.
+2. Under the MixLayer target, set `settings.base.PRODUCT_BUNDLE_IDENTIFIER` to a unique ID you control. For MixLayerTests, set the same field to your app ID with `.tests` appended.
+3. Run `xcodegen generate` from the project root, reopen `MixLayer.xcodeproj` and check Signing & Capabilities for both targets. Select your connected iPhone and press Run. Keep your team and identifiers consistent for updates.
+
+For a command-line device build, run `xcodebuild -project MixLayer.xcodeproj -scheme MixLayer -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData build` after signing is configured. Install with `xcrun devicectl device install app --device <your-device-id> build/DerivedData/Build/Products/Debug-iphoneos/MixLayer.app`. Find the ID with `xcrun devicectl list devices`.
 
 ## Scripts
 

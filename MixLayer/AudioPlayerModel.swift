@@ -52,7 +52,7 @@ final class AudioPlayerModel: NSObject, ObservableObject {
     private var notificationTokens: [NSObjectProtocol] = []
     private var progressTimer: Timer?
 
-    /// Where each of your files was last left, keyed like `lastSelection` (file name).
+    /// Where each of your files was last left, keyed by file identity.
     private var filePositions: [String: Double] = [:]
     private var ticksSinceSave = 0
     /// Audio files in Duet's own folder (On My iPhone › Duet) that you removed from the list.
@@ -128,7 +128,7 @@ final class AudioPlayerModel: NSObject, ObservableObject {
     }
 
     func removeFile(_ track: AudioTrack) {
-        filePositions[track.url.lastPathComponent] = nil
+        filePositions[track.playbackKey] = nil
         defaults.set(filePositions, forKey: Keys.filePositions)
         if isInDuetFolder(track.url) {
             hiddenFolderFiles.insert(track.url.lastPathComponent)
@@ -159,6 +159,8 @@ final class AudioPlayerModel: NSObject, ObservableObject {
             hiddenFolderFiles.insert(track.url.lastPathComponent)
         }
         saveHiddenFolderFiles()
+        for track in fileTracks { filePositions[track.playbackKey] = nil }
+        defaults.set(filePositions, forKey: Keys.filePositions)
         fileURLs = []
         fileTracks = []
         saveFileBookmarks()
@@ -175,6 +177,13 @@ final class AudioPlayerModel: NSObject, ObservableObject {
         let urls = (fileURLs + folderFileURLs()).filter {
             seen.insert($0.resolvingSymlinksInPath().path).inserted
         }
+        var selection = defaults.string(forKey: Keys.lastSelection)
+        let previous = selection
+        let oldPositions = filePositions
+        PlaybackFile.migrate(urls, positions: &filePositions, selection: &selection)
+        if selection != previous { defaults.set(selection, forKey: Keys.lastSelection) }
+        if oldPositions != filePositions { defaults.set(filePositions, forKey: Keys.filePositions) }
+
         let references = urls
             .compactMap(audioFileReference(for:))
             .sorted { $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending }
@@ -363,7 +372,7 @@ final class AudioPlayerModel: NSObject, ObservableObject {
         let clamped = min(max(time, 0), max(duration - 0.5, 0))
         player?.currentTime = clamped
         playbackTime = clamped
-        filePositions[track.url.lastPathComponent] = clamped
+        filePositions[track.playbackKey] = clamped
         defaults.set(filePositions, forKey: Keys.filePositions)
         updateNowPlayingInfo()
     }
@@ -374,19 +383,19 @@ final class AudioPlayerModel: NSObject, ObservableObject {
         ticksSinceSave = 0
         guard let track = currentTrack, !track.isSound else { return }
         let time = player?.currentTime ?? playbackTime
-        filePositions[track.url.lastPathComponent] = time
+        filePositions[track.playbackKey] = time
         defaults.set(filePositions, forKey: Keys.filePositions)
     }
 
     private func startPosition(for track: AudioTrack, duration: TimeInterval) -> TimeInterval {
         guard !track.isSound else { return 0 }
-        return ResumePosition.start(saved: filePositions[track.url.lastPathComponent], duration: duration)
+        return ResumePosition.start(saved: filePositions[track.playbackKey], duration: duration)
     }
 
     // MARK: - Remembering the last selection
 
     private func rememberSelection(_ track: AudioTrack) {
-        let value = track.soundID.map { "sound:\($0)" } ?? "file:\(track.url.lastPathComponent)"
+        let value = track.soundID.map { "sound:\($0)" } ?? "file:\(track.playbackKey)"
         defaults.set(value, forKey: Keys.lastSelection)
     }
 
@@ -397,8 +406,8 @@ final class AudioPlayerModel: NSObject, ObservableObject {
             let id = String(value.dropFirst(6))
             currentTrack = soundTracks.first { $0.soundID == id }
         } else if value.hasPrefix("file:") {
-            let name = String(value.dropFirst(5))
-            currentTrack = fileTracks.first { $0.url.lastPathComponent == name }
+            let key = String(value.dropFirst(5))
+            currentTrack = fileTracks.first { $0.playbackKey == key }
         }
         currentTrack = currentTrack ?? soundTracks.first
         playbackDuration = currentTrack?.duration ?? 0
