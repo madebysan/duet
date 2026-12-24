@@ -31,7 +31,9 @@ final class AudioMetadataCache {
 
     func snapshot(for url: URL, fileSize: Int64, modificationDate: Date?) -> AudioTrack.MetadataSnapshot? {
         let key = cacheKey(for: url)
+        // A length of 0 was cached while the file couldn't be read.
         guard let entry = entries[key],
+              entry.metadata.duration > 0,
               entry.fileSize == fileSize,
               abs(entry.modificationTime - modificationTime(for: modificationDate)) < 1 else {
             return nil
