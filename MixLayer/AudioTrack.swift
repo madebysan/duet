@@ -10,7 +10,7 @@ struct AudioTrack: Identifiable, Equatable {
     }
 
     let id: String
-    let playbackKey: String
+    var playbackKey: String
     let url: URL
     let title: String
     let artist: String?
@@ -19,6 +19,8 @@ struct AudioTrack: Identifiable, Equatable {
     let artwork: UIImage?
     let accentColor: UIColor
     let source: Source
+    /// False when the file couldn't be read properly, so the result isn't kept for next time.
+    let isMetadataComplete: Bool
     /// Catalog id when this track is a built-in sound.
     let soundID: String?
 
@@ -98,6 +100,7 @@ struct AudioTrack: Identifiable, Equatable {
 
     static func load(
         url: URL,
+        playbackKey: String,
         titleOverride: String? = nil,
         source: Source,
         cachedMetadata: MetadataSnapshot? = nil
@@ -105,6 +108,7 @@ struct AudioTrack: Identifiable, Equatable {
         if let cachedMetadata {
             return AudioTrack(
                 url: url,
+                playbackKey: playbackKey,
                 title: titleOverride?.nilIfBlank ?? cachedMetadata.title,
                 artist: cachedMetadata.artist,
                 album: cachedMetadata.album,
@@ -122,6 +126,7 @@ struct AudioTrack: Identifiable, Equatable {
 
         return AudioTrack(
             url: url,
+            playbackKey: playbackKey,
             title: titleOverride?.nilIfBlank ?? metadata.title?.nilIfBlank ?? fallbackTitle,
             artist: metadata.artist?.nilIfBlank,
             album: metadata.album?.nilIfBlank,
@@ -129,12 +134,14 @@ struct AudioTrack: Identifiable, Equatable {
             artwork: artwork,
             accentColor: artwork.flatMap(DiscAccent.vividColor(in:)) ?? artwork?.averageColor?.saturatedAccent ?? AudioTrack.fallbackAccent(for: titleOverride ?? metadata.title ?? fallbackTitle),
             source: source,
+            isMetadataComplete: metadata.isComplete,
             soundID: nil
         )
     }
 
     private init(
         url: URL,
+        playbackKey: String? = nil,
         title: String,
         artist: String?,
         album: String?,
@@ -142,6 +149,7 @@ struct AudioTrack: Identifiable, Equatable {
         artwork: UIImage?,
         accentColor: UIColor,
         source: Source,
+        isMetadataComplete: Bool = true,
         soundID: String?
     ) {
         self.url = url
@@ -152,8 +160,9 @@ struct AudioTrack: Identifiable, Equatable {
         self.artwork = artwork
         self.accentColor = accentColor
         self.source = source
+        self.isMetadataComplete = isMetadataComplete
         self.soundID = soundID
-        self.playbackKey = soundID ?? PlaybackFile.key(url)
+        self.playbackKey = playbackKey ?? soundID ?? PlaybackFile.key(url)
         self.id = soundID.map { "sound-\($0)" } ?? "\(source.rawValue)-\(url.absoluteString)"
     }
 
@@ -163,7 +172,8 @@ struct AudioTrack: Identifiable, Equatable {
 
     private static func readMetadata(from url: URL) async -> TrackMetadata {
         let asset = AVURLAsset(url: url)
-        let commonMetadata = (try? await asset.load(.commonMetadata)) ?? []
+        let loadedMetadata = try? await asset.load(.commonMetadata)
+        let commonMetadata = loadedMetadata ?? []
         let artwork = await metadataData(for: .commonIdentifierArtwork, in: commonMetadata).flatMap(UIImage.init(data:))
         let duration = CMTimeGetSeconds((try? await asset.load(.duration)) ?? .zero)
 
@@ -175,7 +185,8 @@ struct AudioTrack: Identifiable, Equatable {
             artist: await metadataString(for: .commonIdentifierArtist, in: commonMetadata) ?? flac?.artist,
             album: await metadataString(for: .commonIdentifierAlbumName, in: commonMetadata) ?? flac?.album,
             duration: duration.isFinite ? duration : 0,
-            artwork: artwork ?? flac?.picture.flatMap(UIImage.init(data:))
+            artwork: artwork ?? flac?.picture.flatMap(UIImage.init(data:)),
+            isComplete: loadedMetadata != nil && duration.isFinite && duration > 0
         )
     }
 
@@ -214,6 +225,7 @@ private struct TrackMetadata {
     let album: String?
     let duration: TimeInterval
     let artwork: UIImage?
+    let isComplete: Bool
 }
 
 private extension String {

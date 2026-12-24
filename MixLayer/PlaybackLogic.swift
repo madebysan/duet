@@ -95,20 +95,62 @@ enum ResumePosition {
     }
 }
 
+/// One of your files. Its place is saved under an id kept with its bookmark, so the place follows
+/// the file when it's moved or renamed, and waits while the file can't be reached.
+struct SavedFile: Codable {
+    var id = UUID().uuidString
+    /// Nil once a different file has taken over the location it leads to.
+    var bookmark: Data?
+    /// Found in Duet's own folder rather than picked, so it's listed only while it's in there.
+    var isFolderFile = false
+    /// Where it was last seen, as `PlaybackFile` keys.
+    var locationKeys: [String] = []
+    /// File number and length when last read, to tell this file from another one with its old name.
+    var fileNumber: UInt64?
+    var length: Double?
+    /// False until a place saved under its path or name by an earlier version has moved to the id.
+    var hasOldPlaceMoved = false
+    /// Where it is now. Not stored.
+    var url: URL?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, bookmark, isFolderFile, locationKeys, fileNumber, length, hasOldPlaceMoved
+    }
+
+    /// Whether two lengths can't belong to the same recording. Unknown lengths prove nothing.
+    static func isOtherRecording(_ known: Double?, _ length: Double) -> Bool {
+        guard let known, known > 0, length > 0 else { return false }
+        return abs(known - length) > max(1, known / 100)
+    }
+}
+
 /// App container paths change on update. Keep that part out of the identity,
 /// and do not store external folder names in preferences.
 enum PlaybackFile {
     static func key(_ url: URL, documents: URL = .documentsDirectory) -> String {
-        let path = url.standardizedFileURL.path
+        key(path: url.standardizedFileURL.path, documents: documents)
+    }
+
+    /// Keys for the location stored in a bookmark, which can be read even when the file can't.
+    /// The same path is spelled with or without /private depending on whether the file was there.
+    static func keys(bookmark: Data) -> [String] {
+        guard let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: bookmark)?.path else { return [] }
+        let short = path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+        return [key(path: short), key(path: "/private" + short)]
+    }
+
+    private static func key(path: String, documents: URL = .documentsDirectory) -> String {
         let root = documents.standardizedFileURL.path + "/"
         let identity = path.hasPrefix(root) ? "documents/" + path.dropFirst(root.count) : "external" + path
         return "v2/" + Data(SHA256.hash(data: Data(identity.utf8))).base64EncodedString()
     }
 
-    /// Legacy keys are bare filenames. Never guess which of two copies was playing.
-    static func migrate(_ urls: [URL], positions: inout [String: Double], selection: inout String?) {
+    /// Legacy keys are bare filenames. Never guess which of two copies was playing, or whether it was
+    /// one that can't be reached now: `missing` has their names, nil where even that is unknown.
+    static func migrate(_ urls: [URL], missing: [String?] = [], positions: inout [String: Double], selection: inout String?) {
+        guard !missing.contains(nil) else { return }
         let byName = Dictionary(grouping: urls, by: \.lastPathComponent)
-        for (name, matches) in byName {
+        for (name, matches) in byName where !missing.contains(name) {
             let saved = positions.removeValue(forKey: name)
             let selected = selection == "file:" + name
             guard saved != nil || selected else { continue }
@@ -119,6 +161,14 @@ enum PlaybackFile {
             let id = key(url)
             if let saved, positions[id] == nil { positions[id] = saved }
             if selected { selection = "file:" + id }
+        }
+    }
+
+    /// Moves what was saved under a file's location to its id.
+    static func move(_ keys: [String], to id: String, positions: inout [String: Double], selection: inout String?) {
+        for key in keys {
+            if selection == "file:" + key { selection = "file:" + id }
+            if positions[id] == nil { positions[id] = positions.removeValue(forKey: key) }
         }
     }
 }

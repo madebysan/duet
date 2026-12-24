@@ -8,6 +8,9 @@
 - Files an hour or longer show their elapsed and total times on one line (they used to wrap), and the scrub line keeps its length while the time ticks. Checked on iPhone SE with titles in Japanese, very long titles and a 10-hour file.
 - Text follows the system text size (Settings › Display & Text Size › Larger Text). The main screen grows up to the first accessibility size so the dial and controls still fit; Your files grows further, and its rows give long titles two lines at the largest sizes.
 - The Your files button at the top right shows a list icon instead of a disc.
+- A file that can't be reached for a while stays in Your files and keeps its place. It used to drop off the list for good.
+- Moving or renaming a file keeps its place, also when files swap names.
+- A file that was first read while unavailable no longer stays at 0:00 or loses its place.
 
 ## 2026-10-18
 
